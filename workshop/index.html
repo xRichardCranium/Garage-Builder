@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Garage and workshop layout</title>
+<meta name="claude:search" content="Interactive 3D model of two connected garages with a Lexus RX 350, a 1968 Chevelle, a workbench, a tool box, a water heater nook, a rail of shovels and brooms, wall shelves with totes, plastic shelving units and a fridge. Drag to turn it, jump between saved views, stand inside at eye level, and show or hide the labels. White walls with yellow tops on a plain ground; also a garage layout.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#101a33);--ink:light-dark(#0b2a66,#e8eefc);--panel:light-dark(#ffffff,#1b2847);--line:light-dark(#0b2a6640,#e8eefc40)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.4 Archivo,Arial,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+header{padding:14px 16px 8px}h1{margin:0;font-size:clamp(26px,5vw,38px);line-height:1.05}header p{margin:4px 0 0;font-size:15px}
+main{position:relative;overflow:hidden}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#tags{position:absolute;inset:0;pointer-events:none}
+#tags span{position:absolute;left:0;top:0;white-space:nowrap;font-size:13px;line-height:1.2;padding:2px 6px;border-radius:3px;background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+#tags .room{font-weight:700;font-size:15px;background:#f2cf3b;color:#0b2a66;border:0}
+nav{display:flex;gap:8px;overflow-x:auto;padding:10px 16px}
+button{flex:none;font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:8px 14px;cursor:pointer}
+button[aria-pressed=true]{background:#f2cf3b;color:#0b2a66;border-color:#f2cf3b}:focus-visible{outline:3px solid #a3158f;outline-offset:2px}
+[hidden]{display:none!important}
+.draft{background:#a3158f;color:#fff;padding:3px 10px;border-radius:4px;margin-right:6px}
+</style>
+<script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script></head><body>
+<header><h1>Garage and workshop layout</h1><p><b class="draft">Draft. Not ready to build from.</b> Sizes are approximate.</p></header>
+<main><canvas id="c" tabindex="0" aria-label="3D model of the garages. Drag to turn it."></canvas><div id="tags"></div></main>
+<nav id="nav" aria-label="Views"></nav>
+<script type="module">
+import * as T from "three";
+import { OrbitControls } from "./OrbitControls.js";
+const H = 113;
+const WALLS = [
+  { d: "x", a: [0, 4], r: [0, 304], o: [[48, 84, 20, 80, "win"], [220, 256, 20, 80, "win"]] },
+  { d: "y", a: [0, 4], r: [4, 246] },
+  { d: "x", a: [241, 246], r: [4, 124] },
+  { d: "x", a: [285, 289], r: [0, 124] },
+  { d: "y", a: [0, 4], r: [246, 285] },
+  { d: "y", a: [120, 124], r: [289, 376] },
+  { d: "x", a: [376, 380], r: [120, 300], o: [[128, 164, 0, 80, "door"]] },
+  { d: "y", a: [300, 304], r: [4, 600], o: [[18, 210, 0, 96, "over"], [292.5, 340.5, 0, 80, "open"]] },
+  { d: "x", a: [276, 280], r: [304, 556], o: [[329.2, 521.2, 0, 96, "over"]] },
+  { d: "y", a: [552, 556], r: [280, 600] },
+  { d: "x", a: [596, 600], r: [304, 552], o: [[342.7, 374.7, 49.6, 85.6, "win"], [401, 461, 0, 80, "dbl"], [489.4, 521.4, 49.6, 85.6, "win"]] }
+];
+const $ = (i) => document.getElementById(i), cv = $("c"), box = cv.parentElement;
+const R = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+R.setPixelRatio(Math.min(devicePixelRatio, 2));
+const S = new T.Scene(), cam = new T.PerspectiveCamera(35, 1, 4, 6e3);
+S.add(new T.HemisphereLight(16777215, 12172486, 2.3));
+const sun = new T.DirectionalLight(16777215, 1.4);
+sun.position.set(-500, 900, 700);
+S.add(sun);
+const M = (c, o) => new T.MeshStandardMaterial({ color: c, roughness: 0.9, ...o });
+const wallM = M("#f1efe9"), cut = M("#f2cf3b"), floorM = M("#b9bcc0"), doorM = M("#d9c4e4"), openM = M("#f7f5ef"), glass = M("#8fc3e8", { transparent: true, opacity: 0.45 }), stairM = M("#c9a46f"), panelM = M("#5d6672"), ghost = M("#0b2a66", { transparent: true, opacity: 0.07, depthWrite: false }), clear = M("#a3158f", { transparent: true, opacity: 0.22, depthWrite: false });
+const lineM = new T.LineBasicMaterial({ color: 3359071, transparent: true, opacity: 0.45 });
+const box3 = (g, m, x0, x1, y0, y1, z0, z1) => {
+  const G = new T.BoxGeometry(x1 - x0, z1 - z0, y1 - y0), o = new T.Mesh(G, m);
+  o.position.set((x0 + x1) / 2, (z0 + z1) / 2, -(y0 + y1) / 2);
+  o.add(new T.LineSegments(new T.EdgesGeometry(G), lineM));
+  g.add(o);
+  return o;
+};
+const parts = [];
+for (const w of WALLS) {
+  const g = new T.Group();
+  S.add(g);
+  w.g = g;
+  const put = (m, s, e, z0, z1, a = w.a) => {
+    const o = w.d === "x" ? box3(g, m, s, e, ...a, z0, z1) : box3(g, m, ...a, s, e, z0, z1);
+    parts.push({ o, w, m });
+    return o;
+  };
+  const solid = (s, e, z0, z1) => put(z1 === H ? [wallM, wallM, cut, wallM, wallM, wallM] : wallM, s, e, z0, z1);
+  let p = w.r[0];
+  const c = (w.a[0] + w.a[1]) / 2;
+  for (const [s, e, lo, hi, k] of w.o || []) {
+    solid(p, s, 0, H);
+    solid(s, e, hi, H);
+    if (lo) solid(s, e, 0, lo);
+    p = e;
+    if (k === "win") {
+      put(glass, s, e, lo, hi, [c - 0.5, c + 0.5]);
+      put(openM, s, e, (lo + hi) / 2 - 1, (lo + hi) / 2 + 1, [c - 1, c + 1]);
+    }
+    if (k === "door") put(doorM, s, e, 0.5, hi, [c - 0.9, c + 0.9]);
+    if (k === "dbl") {
+      put(doorM, s, (s + e) / 2, 0.5, hi, [c - 0.9, c + 0.9]);
+      put(doorM, (s + e) / 2, e, 0.5, hi, [c - 0.9, c + 0.9]);
+    }
+    if (k === "over") for (let i = 0; i < 4; i++) put(doorM, s, e, i * 24 + 0.4, i * 24 + 24, [c - 1, c + 1]);
+  }
+  solid(p, w.r[1], 0, H);
+}
+box3(S, floorM, 0, 304, 0, 289, -5, -0.1);
+box3(S, floorM, 120, 304, 289, 380, -5, -0.1);
+box3(S, floorM, 304, 556, 276, 600, -5, -0.1);
+for (let i = 5; i < 17; i++) {
+  const x = -53 + i * 11.12, t = (i + 1) * 7;
+  box3(S, stairM, Math.max(4, x), x + 11.12, 246, 285, Math.max(0, t - 12), Math.min(t, H + 12));
+}
+box3(S, panelM, 556, 560, 431, 445, 40, 70);
+const storeM = M("#c9a46f"), steelH = M("#8b939b"), dark = M("#1c1f24", { roughness: 0.6 }), chrome = M("#d7dade", { roughness: 0.3 }), win = M("#26323d", { roughness: 0.25 }), lampM = M("#fff6d8"), tailM = M("#b3201c");
+const sculpt = (c) => {
+  const g = new T.Group(), paint = M(c.color, { roughness: 0.32 }), black = M("#15181c", { roughness: 0.5 }), at = (t) => (u) => {
+    let k = 1;
+    while (k < t.length - 1 && u > t[k][0]) k++;
+    const [a, b] = [t[k - 1], t[k]], f = Math.min(1, Math.max(0, (u - a[0]) / (b[0] - a[0])));
+    return a[1] + (b[1] - a[1]) * f;
+  }, smooth = (t) => {
+    const f = at(t);
+    return (u) => (f(u - 2) + 2 * f(u) + f(u + 2)) / 4;
+  }, AX = c.axles, TR = c.tire, RIM = c.rim, [RX, RY, CZ] = c.arch, [E0, E1] = c.ends, half = smooth(c.half), belt = smooth(c.belt), top = smooth(c.top), topW = smooth(c.topW), low = (u) => {
+    for (const a of AX) {
+      const k = (u - a) / RX;
+      if (Math.abs(k) < 1) return Math.max(c.sill, CZ + RY * Math.sqrt(1 - k * k));
+    }
+    return u < 33 ? c.sill + 2.5 + (33 - u) * 0.08 : u > 178 ? c.sill + 2 : c.sill;
+  }, edgeZ = (u) => Math.max(belt(u) + 0.3, top(u) - 2.5), mesh = (rows, m, flip) => {
+    const n = rows[0].length, P = rows.flat(2), I = [];
+    for (let r = 0; r < rows.length - 1; r++) for (let k = 0; k < n - 1; k++) {
+      const a = r * n + k, b = a + 1, c2 = a + n, d = c2 + 1;
+      I.push(...flip ? [a, b, c2, b, d, c2] : [a, c2, b, b, c2, d]);
+    }
+    const G = new T.BufferGeometry();
+    G.setAttribute("position", new T.Float32BufferAttribute(P, 3));
+    G.setIndex(I);
+    G.computeVertexNormals();
+    const q2 = m.clone();
+    q2.side = T.DoubleSide;
+    const o = new T.Mesh(G, q2);
+    g.add(o);
+    return o;
+  }, tube = (p, r, m) => g.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(p.map((q2) => new T.Vector3(...q2))), p.length * 3, r, 6), m)), bx = (m, u0, u1, z0, z1, w0, w1, both = true) => {
+    for (const k of both ? [-1, 1] : [1]) {
+      const o = new T.Mesh(new T.BoxGeometry(u1 - u0, z1 - z0, w1 - w0), m);
+      o.position.set((u0 + u1) / 2, (z0 + z1) / 2, k * (w0 + w1) / 2);
+      g.add(o);
+    }
+  };
+  const us = [];
+  for (let u = E0; u <= E1; u += 0.5) us.push(u);
+  mesh(us.map((u) => {
+    const w = half(u), b = belt(u), l = low(u), t = top(u), tw = topW(u), e = edgeZ(u), m = (l + b) / 2, s = [[w - 1.6, l], [w - 0.3, Math.max(l, Math.min(m, 19))], [w, Math.max(l, 27 * b / 37)], [w - 1.2, b - 1.5], [w - 3.6, b], [tw + 1.5, e], [tw - 1.5, t], [0, t + 0.5]];
+    return [...s.map((q2) => [u, q2[1], q2[0]]), ...s.slice(0, -1).reverse().map((q2) => [u, q2[1], -q2[0]])];
+  }), paint);
+  for (const u of [E0, E1]) {
+    const w = half(u) - 1.6;
+    bx(paint, u - 0.4, u + 0.4, c.sill + 3, belt(u) - 0.3, 0, w);
+    bx(paint, u - 0.4, u + 0.4, belt(u) - 1, top(u) + 0.2, 0, topW(u));
+  }
+  bx(black, 8, E1 - 7, c.sill, 24, 0, 27);
+  const skin = (u, z) => {
+    const b = belt(u), e = edgeZ(u), f = (z - b) / (e - b);
+    return (half(u) - 3.6) * (1 - f) + (topW(u) + 1.5) * f + 0.35;
+  }, gl = at(c.glassLow), gu = at(c.glassTop), [G0, G1] = [c.glassLow[0][0], c.glassLow.at(-1)[0]];
+  const gs = [];
+  for (let u = G0; u <= G1; u += 1.2) gs.push(u);
+  for (const k of [-1, 1]) {
+    mesh(gs.map((u) => [0, 0.25, 0.5, 0.75, 1].map((f) => {
+      const z = gl(u) + (Math.min(gu(u), edgeZ(u) - 0.2) - gl(u)) * f;
+      return [u, z, k * skin(u, z)];
+    })), win);
+    const rim = (f) => gs.filter((_, i) => i % 3 === 0).map((u) => {
+      const z = f ? Math.min(gu(u), edgeZ(u) - 0.2) : gl(u);
+      return [u, z, k * (skin(u, z) + 0.1)];
+    });
+    tube(rim(0), 0.3, chrome);
+    tube(rim(1), 0.3, chrome);
+    for (const [a, b, w, m] of c.posts) tube([0, 0.5, 1].map((f) => {
+      const u = a + (b - a) * f, z = gl(a) + (gu(b) - gl(a)) * f;
+      return [u, z, k * (skin(u, z) + 0.1)];
+    }), w, m);
+    for (const a of AX) tube([...Array(15)].map((_, i) => {
+      const t = 0.03 + i / 14 * (Math.PI - 0.06), u = a - RX * Math.cos(t);
+      return [u, CZ + RY * Math.sin(t), k * (half(u) - 0.6)];
+    }), c.archR, c.archM);
+    for (const q2 of c.cuts) tube(q2.map(([u, z]) => [u, z, k * (half(u) - (z > belt(u) - 1 ? 2.6 : z < 15 ? 1.2 : 0.1))]), 0.18, black);
+    tube([0, 1, 2, 3].map((i) => {
+      const u = AX[0] + RX + 1.5 + i / 3 * (AX[1] - AX[0] - 2 * RX - 3);
+      return [u, c.strip[0], k * (half(u) - 0.45)];
+    }), 0.3, c.strip[1]);
+  }
+  for (const [u0, u1, f] of c.screens) {
+    const r = [];
+    for (let i = 0; i <= 8; i++) {
+      const u = u0 + (u1 - u0) * i / 8, w = (topW(u) - 1.8) * (f === 0.8 ? 1 : f + 0.1);
+      r.push([-1, -0.5, 0, 0.5, 1].map((k) => [u, top(u) + 0.5 + 0.35 - Math.abs(k) * 0.45, k * w]));
+    }
+    mesh(r, win);
+  }
+  c.details({ bx, black, paint, g });
+  const cv2 = document.createElement("canvas");
+  cv2.width = cv2.height = 512;
+  const q = cv2.getContext("2d");
+  q.fillStyle = "#17191c";
+  q.fillRect(0, 0, 512, 512);
+  q.fillStyle = "#eceae4";
+  q.font = "700 42px Arial";
+  q.textAlign = "center";
+  q.textBaseline = "middle";
+  for (const [s, mid] of c.letters || []) [...s].forEach((ch, i) => {
+    q.save();
+    q.translate(256, 256);
+    q.rotate(mid + (i - (s.length - 1) / 2) * 0.15);
+    q.fillText(ch, 0, -207);
+    q.restore();
+  });
+  const tx = new T.CanvasTexture(cv2);
+  tx.colorSpace = T.SRGBColorSpace;
+  const side = M("#ffffff", { map: tx });
+  for (const a of AX) for (const k of [-1, 1]) {
+    const W = new T.Group(), put = (G, m, z) => {
+      const o = new T.Mesh(G, m);
+      o.position.z = z;
+      W.add(o);
+      return o;
+    }, cy = (r, d) => {
+      const G = new T.CylinderGeometry(r, r, d, 36);
+      G.rotateX(Math.PI / 2);
+      return G;
+    };
+    put(cy(TR, 8.6), black, -4.4);
+    put(new T.RingGeometry(RIM, TR - 0.2, 40), side, 0);
+    put(new T.CircleGeometry(RIM, 36), M("#3a3e44"), 0.05);
+    put(new T.TorusGeometry(RIM - 0.4, 0.6, 10, 40), chrome, 0.1);
+    for (let i = 0; i < c.spokes; i++) {
+      const o = put(new T.BoxGeometry(c.spokes > 5 ? 1.1 : 2, RIM - 1.3, 0.9), M("#9aa1a8", { roughness: 0.35 }), 0.35);
+      o.rotation.z = i * Math.PI * 2 / c.spokes;
+      o.position.x = -Math.sin(o.rotation.z) * (RIM + 0.3) / 2;
+      o.position.y = Math.cos(o.rotation.z) * (RIM + 0.3) / 2;
+    }
+    put(cy(2, 1.6), chrome, 0.5);
+    W.position.set(a, TR, k * c.wheelOut);
+    if (k < 0) W.rotation.y = Math.PI;
+    g.add(W);
+  }
+  g.position.set(c.at[0], 0, -c.at[1]);
+  g.rotation.y = c.turn;
+  S.add(g);
+};
+sculpt({
+  at: [477, 290],
+  turn: Math.PI / 2,
+  color: "#0b6ca6",
+  axles: [49.5, 161.5],
+  tire: 13.3,
+  rim: 8.3,
+  spokes: 5,
+  wheelOut: 36.2,
+  arch: [16.2, 12.4, 13.2],
+  archR: 0.45,
+  archM: chrome,
+  ends: [2, 195],
+  sill: 10.5,
+  letters: [["BFGoodrich", 0], ["Radial T/A", Math.PI]],
+  half: [[2, 35], [12, 36.8], [40, 37.85], [165, 37.8], [185, 36.6], [195, 34.6]],
+  belt: [[2, 31], [9, 34.5], [36, 36.5], [62, 37], [128, 37.3], [150, 36], [180, 32], [195, 28.6]],
+  top: [[2, 32], [9, 36], [36, 40], [55, 47], [67, 51], [82, 52.5], [112, 52.2], [117, 50.4], [133, 39.6], [140, 39.7], [164, 37.6], [183, 34], [195, 29.6]],
+  topW: [[2, 33], [9, 33], [36, 31], [55, 28], [67, 26], [84, 25], [113, 25], [133, 31], [140, 33], [195, 31]],
+  glassLow: [[64.6, 43.6], [69, 40.6], [75, 38.4], [84, 37.6], [126, 37.7]],
+  glassTop: [[64.6, 44], [68, 46.4], [72, 48], [78, 48.9], [111, 49.2], [126, 37.9]],
+  posts: [[84.5, 84, 0.35, chrome], [113.5, 109.5, 0.35, chrome]],
+  cuts: [[[84, 37], [82, 27], [82, 11.5]], [[131, 37], [134, 30], [133, 18], [132, 11.5]]],
+  strip: [16.8, dark],
+  screens: [[117.5, 132, 0.8], [40, 62, 0.72]],
+  details: ({ bx, black, g }) => {
+    bx(chrome, 85, 92, 32.6, 33.4, 37, 38.4);
+    bx(black, 183, 187, 20.7, 22.3, 35.9, 37.1);
+    bx(M("#d2512a"), 180, 183, 20.7, 22.3, 36, 37.2);
+    bx(black, 194, 195.8, 18.5, 28, 0, 33.5);
+    for (const y of [20, 28.5]) {
+      for (const k of [-1, 1]) {
+        const G = new T.CylinderGeometry(3.4, 3.4, 1.4, 20);
+        G.rotateZ(Math.PI / 2);
+        const o = new T.Mesh(G, lampM);
+        o.position.set(196, 23.3, k * y);
+        g.add(o);
+      }
+    }
+    bx(chrome, 193, 197.1, 12.8, 18, 0, 35.5);
+    bx(chrome, 186, 194, 12.8, 17.6, 34.4, 36.6);
+    bx(chrome, 0, 4, 16.5, 23, 0, 35.5);
+    bx(chrome, 3, 9, 16.5, 21.5, 34.4, 36.7);
+    bx(chrome, 0.9, 2.2, 25.4, 30.2, 20, 35.4);
+    bx(tailM, 0.5, 2.5, 26, 29.6, 20.6, 35.6);
+    bx(black, 1.2, 2.2, 25.4, 30.2, 0, 20);
+  }
+});
+sculpt({
+  at: [290, 78],
+  turn: Math.PI,
+  color: "#5a6066",
+  axles: [45.5, 155.3],
+  tire: 15.1,
+  rim: 10.3,
+  spokes: 10,
+  wheelOut: 36,
+  arch: [17.2, 16.6, 15.1],
+  archR: 0.9,
+  archM: dark,
+  ends: [1.5, 190.5],
+  sill: 9.5,
+  half: [[1.5, 32], [12, 36.2], [45, 37.3], [155, 37.3], [178, 36], [186, 34.5], [190.5, 31.5]],
+  belt: [[1.5, 38], [10, 42.5], [40, 43.6], [90, 42.2], [125, 41], [150, 39.4], [175, 35.5], [190.5, 28.5]],
+  top: [[1.5, 40], [6, 46], [14, 58], [22, 63.8], [45, 66.6], [78, 67.3], [98, 66], [108, 63.5], [140, 43.6], [150, 42.4], [172, 39], [184, 34.5], [190.5, 29.8]],
+  topW: [[1.5, 31], [8, 31], [16, 27.5], [24, 26], [60, 26.5], [108, 26.5], [140, 31], [190.5, 28]],
+  glassLow: [[24, 52.5], [32, 47.5], [42, 45.2], [60, 44.3], [133, 42.6]],
+  glassTop: [[24, 53], [32, 58.5], [48, 62.6], [80, 64], [98, 62.6], [108, 59.5], [133, 42.9]],
+  posts: [[50, 46, 0.9, dark], [88, 87, 1.2, dark], [122, 119, 0.5, dark]],
+  cuts: [[[52, 44], [56, 32], [64, 20], [64, 11]], [[88, 42], [88, 27], [88, 11]], [[127, 41], [131, 32], [131, 18], [130, 11]]],
+  strip: [13, chrome],
+  screens: [[110, 138, 0.8], [6.5, 15, 0.75]],
+  details: ({ bx, black, paint, g }) => {
+    bx(paint, 120, 124.5, 42, 47, 35.5, 41.5);
+    bx(black, 34, 94, 65, 67, 24, 25);
+    for (const u of [62, 98]) bx(chrome, u, u + 7, 35.8, 36.8, 36.8, 38);
+    bx(black, 189.5, 192, 13, 31, 0, 12);
+    bx(chrome, 191.6, 192.4, 30.4, 31.4, 0, 12.5);
+    for (let z = 15; z < 30; z += 2.5) bx(chrome, 192, 192.4, z, z + 0.4, 0, 10.5);
+    bx(lampM, 189, 191.2, 28.3, 30.3, 15, 30.5);
+    bx(black, 186, 190.6, 14, 19, 17, 27);
+    bx(tailM, 1, 3.6, 37, 40.5, 8, 33);
+    bx(tailM, 2, 8, 37.5, 40.3, 32, 34.8);
+    bx(black, 0.6, 3, 10.5, 17, 0, 30);
+    bx(chrome, 0.4, 2, 17, 17.8, 0, 30);
+  }
+});
+const WZ = 94, wireM = M("#23272c", { roughness: 0.6 }), brM = M("#f4f4f2");
+const wallShelf = (along, s, wall, dir) => {
+  const L = 96.8, D = 23.8, b = (m, s0, s1, d0, d1, z0, z1) => {
+    const p = wall + dir * d0, q = wall + dir * d1, [lo, hi] = [Math.min(p, q), Math.max(p, q)];
+    return along === "x" ? box3(S, m, s + s0, s + s1, lo, hi, z0, z1) : box3(S, m, lo, hi, s + s0, s + s1, z0, z1);
+  };
+  b(wireM, 0, L, D - 1.5, D, WZ - 2.9, WZ);
+  b(wireM, 0, L, 0, 1.5, WZ - 2.9, WZ);
+  b(wireM, 0, 1.5, 1.5, D - 1.5, WZ - 2.9, WZ);
+  b(wireM, L - 1.5, L, 1.5, D - 1.5, WZ - 2.9, WZ);
+  for (let i = 1; i < 16; i++) b(wireM, i * L / 16 - 0.3, i * L / 16 + 0.3, 1.5, D - 1.5, WZ - 1.8, WZ - 1.2);
+  for (const d of [6, 12, 18]) b(wireM, 1.5, L - 1.5, d - 0.2, d + 0.2, WZ - 1.2, WZ - 0.8);
+  for (const k of [14, L - 16]) {
+    b(brM, k, k + 2, 0, 1.2, WZ - 3, H - 1);
+    b(brM, k, k + 2, 1.2, D - 1.5, WZ - 4.6, WZ - 2.9);
+    const v = (d, z) => along === "x" ? new T.Vector3(s + k + 1, z, -(wall + dir * d)) : new T.Vector3(wall + dir * d, z, -(s + k + 1));
+    S.add(new T.Mesh(new T.TubeGeometry(new T.LineCurve3(v(D - 1, WZ), v(1, H - 2)), 1, 0.3, 6), steelH));
+  }
+};
+wallShelf("x", 304.8, 595.5, -1);
+wallShelf("x", 428.2, 595.5, -1);
+wallShelf("x", 10, 241, -1);
+wallShelf("x", 104, 4, 1);
+const toteY = M("#f0b91f");
+const totes = (s, y) => {
+  for (let i = 0; i < 3; i++) {
+    const x = s + 3.5 + i * 30.6;
+    box3(S, dark, x + 1.5, x + 27.1, y + 1.2, y + 18.4, WZ, WZ + 13.6);
+    box3(S, toteY, x, x + 28.6, y, y + 19.6, WZ + 13.6, WZ + 15.2);
+  }
+};
+totes(304.8, 574);
+totes(428.2, 574);
+totes(10, 219.4);
+totes(104, 5.6);
+{
+  const x = 316.5, y = 565.5, steel = M("#7d868f", { roughness: 0.5 });
+  box3(S, M("#d3ad78"), x, x + 72, y, y + 30, 34.5, 36);
+  for (const k of [x + 2, x + 68]) {
+    box3(S, steel, k, k + 2, y + 1, y + 29, 0, 2);
+    box3(S, steel, k, k + 2, y + 1, y + 29, 32.5, 34.5);
+    for (const v of [y + 5, y + 23]) box3(S, steel, k, k + 2, v, v + 2, 2, 32.5);
+  }
+  box3(S, steel, x + 2, x + 70, y + 15, y + 29, 12.8, 14.2);
+  box3(S, steel, x, x + 72, y + 20, y + 30, 46, 48);
+  box3(S, steel, x, x + 72, y + 29.4, y + 30, 48, 49.5);
+  for (const k of [x, x + 71]) box3(S, steel, k, k + 1, y + 20, y + 30, 36, 46);
+  for (let i = 0; i < 8; i++) box3(S, openM, x + 5 + i * 8.6, x + 7 + i * 8.6, y + 19.8, y + 20, 46.2, 47.8);
+  box3(S, steel, x + 48, x + 66, y + 1, y + 16, 26.25, 34.5);
+  box3(S, dark, x + 54, x + 60, y + 0.4, y + 1, 30.5, 31.5);
+  box3(S, chrome, x + 62.5, x + 63.5, y + 0.6, y + 1, 32.4, 33.4);
+}
+{
+  const x = 393.6, g = new T.Group(), org = M("#e8611c", { roughness: 0.5 }), cy = (r1, r2, len, m, z, y, flat) => {
+    const o = new T.Mesh(new T.CylinderGeometry(r1, r2, len, 24), m);
+    o.position.set(x, z, -y);
+    if (flat) o.rotation.x = Math.PI / 2;
+    g.add(o);
+  };
+  box3(g, steelH, x - 1.5, x + 1.5, 594.8, 596, 67, 74);
+  box3(g, steelH, x - 0.5, x + 0.5, 587, 596, 70.4, 71.2);
+  cy(3.1, 3.1, 9, org, 61, 590);
+  cy(3.15, 3.15, 2.6, dark, 56.5, 590);
+  cy(3, 2.3, 7, dark, 53, 590);
+  cy(1.9, 1.7, 18, dark, 41, 590);
+  box3(g, dark, x - 2.6, x + 2.6, 585.5, 594, 64, 69.5);
+  box3(g, dark, x - 0.8, x + 0.8, 582.6, 584.2, 57, 68);
+  box3(g, dark, x - 0.8, x + 0.8, 584, 588, 57, 58.8);
+  box3(g, dark, x - 0.8, x + 0.8, 584, 587, 66.2, 68);
+  g.position.y = -26;
+  S.add(g);
+}
+{
+  const x = 464.5, y = 565.5, mar = M("#641622", { roughness: 0.35 }), f = y - 0.7;
+  box3(S, mar, x, x + 60, y, y + 30, 6, 45.5);
+  box3(S, dark, x - 0.3, x + 60.3, y - 0.5, y + 30, 45.5, 47);
+  for (const a of [x + 3, x + 52]) for (const b of [y + 2, y + 23]) box3(S, dark, a, a + 5, b, b + 5, 0, 6);
+  for (const [a, w] of [[x + 1.5, 34], [x + 37, 21.5]]) {
+    let z = 7.5;
+    for (const d of [10, 8, 6.5, 5, 4, 3]) {
+      box3(S, mar, a, a + w, f, y, z, z + d - 0.5);
+      box3(S, chrome, a + 0.6, a + w - 0.6, f - 0.6, f, z + d - 1.5, z + d - 0.8);
+      z += d;
+    }
+  }
+  box3(S, chrome, x + 60, x + 62, y + 6, y + 24, 34, 35.5);
+}
+{
+  const x0 = 525.2, m = M("#e9ebec", { roughness: 0.45 }), pipe = (m2, x, y, z0, z1) => {
+    const o = new T.Mesh(new T.CylinderGeometry(0.55, 0.55, z1 - z0, 12), m2);
+    o.position.set(x, (z0 + z1) / 2, -y);
+    S.add(o);
+  };
+  parts.push({ o: box3(S, [wallM, wallM, cut, wallM, wallM, wallM], x0, x0 + 4.5, 572, 596, 0, H), w: { d: "y", a: [x0, x0 + 4.5] }, m: [wallM, wallM, cut, wallM, wallM, wallM] });
+  box3(S, clear, x0 + 4.6, 551.9, 572, 595.9, 0, H - 0.5);
+  box3(S, m, 532, 549, 586, 595.5, 68, 94);
+  box3(S, dark, 538, 543, 585.8, 586, 74, 76);
+  for (const [c, x] of [["#b87333", 535], ["#b87333", 539], ["#5d6672", 545]]) pipe(M(c), x, 592, 50, 68);
+}
+{
+  const x = 264, y = 4.5;
+  for (const z of [4, 22, 40, 58]) box3(S, dark, x, x + 24, y, y + 14, z, z + 1.5);
+  for (const a of [x, x + 22.8]) for (const b of [y, y + 12.8]) box3(S, dark, a, a + 1.2, b, b + 1.2, 0, 60);
+}
+{
+  const pl = M("#2a2d31", { roughness: 0.75 }), hdx = (x, y, w, d) => {
+    for (const z of [4, 20.9, 37.8, 54.6, 71.5]) box3(S, pl, x, x + w, y, y + d, z - 0.5, z + 2);
+    for (const a of [x + 1.7, x + w - 1.7]) for (const b of [y + 1.7, y + d - 1.7]) {
+      const o = new T.Mesh(new T.CylinderGeometry(1.1, 1.1, 71, 14), pl);
+      o.position.set(a, 35.5, -b);
+      S.add(o);
+    }
+  };
+  for (const x of [168.5, 205]) hdx(x, 357.5, 36, 18);
+  for (const y of [23, 59.5, 96]) hdx(4.5, y, 18, 36);
+  for (const x of [21.5, 58]) hdx(x, 222.5, 36, 18);
+}
+{
+  const wood = M("#b98a55"), Y = 8.5, b = (m, x0, x1, z0, z1, y0 = Y - 0.6, y1 = Y + 0.6) => box3(S, m, x0, x1, y0, y1, z0, z1), pole = (m, x, z0, z1) => {
+    const o = new T.Mesh(new T.CylinderGeometry(0.6, 0.6, z1 - z0, 12), m);
+    o.position.set(x, (z0 + z1) / 2, -Y);
+    S.add(o);
+  };
+  b(steelH, 110, 194, 72.3, 75.7, 4.2, 5.2);
+  for (const x of [118, 131, 144, 157, 170, 185]) {
+    b(dark, x - 1.4, x + 1.4, 70, 75, 5.2, 6.4);
+    b(dark, x - 2, x - 1, 70, 71, 6.4, 10);
+    b(dark, x + 1, x + 2, 70, 71, 6.4, 10);
+  }
+  pole(wood, 118, 22, 74);
+  b(steelH, 113.5, 122.5, 11, 22);
+  pole(wood, 131, 22, 74);
+  b(steelH, 126, 136, 12, 22);
+  pole(M("#c23b2e"), 144, 24, 76);
+  b(M("#d8b566"), 139.5, 148.5, 12, 24, Y - 1.2, Y + 1.2);
+  pole(wood, 157, 16, 74);
+  b(dark, 148.5 + 1.5, 164, 12, 16, Y - 1.3, Y + 1.3);
+  pole(wood, 170, 18, 76);
+  for (let i = -3; i < 4; i++) b(M("#3f7d46"), 170 + i * 1.5 - 0.3, 170 + i * 1.5 + 0.3, 9, 18);
+  pole(dark, 185, 26, 72);
+  b(M("#2f62a8"), 177, 193, 10, 26, Y - 0.8, Y + 0.8);
+}
+{
+  const cu = M("#b87333", { roughness: 0.4 }), blue = M("#2463ad", { roughness: 0.45 }), v = (m, r, x, y, z0, z1) => {
+    const o = new T.Mesh(new T.CylinderGeometry(r, r, z1 - z0, 20), m);
+    o.position.set(x, (z0 + z1) / 2, -y);
+    S.add(o);
+  };
+  v(cu, 0.6, 247, 373.5, 0, 60);
+  box3(S, cu, 247, 266, 373, 374, 59.4, 60.6);
+  box3(S, chrome, 245.9, 248.1, 372.4, 374.6, 44, 47);
+  box3(S, tailM, 246.4, 252, 371.6, 372.2, 45, 46);
+  box3(S, steelH, 251, 267, 374.6, 375.5, 54, 64);
+  for (const x of [255, 263]) {
+    box3(S, dark, x - 3, x + 3, 368, 374.6, 56, 60);
+    v(blue, 2.7, x, 371, 43, 56);
+  }
+}
+{
+  const x = 270, y = 345.8, ss = M("#b4b9be", { roughness: 0.35 });
+  box3(S, M("#6d7278"), x, x + 27.6, y + 2.8, y + 29.2, 1, 65.8);
+  box3(S, dark, x + 0.5, x + 27.1, y + 3.5, y + 28, 0, 1);
+  box3(S, ss, x, x + 27.6, y, y + 2.7, 2, 44.2);
+  box3(S, ss, x, x + 27.6, y, y + 2.7, 45, 66.9);
+  box3(S, dark, x + 0.3, x + 27.3, y + 0.6, y + 2.7, 44.2, 45);
+}
+const tags = [];
+const tag = (t, x, y, z, cls, v) => {
+  const e = document.createElement("span");
+  e.textContent = t;
+  if (cls) e.className = cls;
+  $("tags").append(e);
+  tags.push({ e, p: new T.Vector3(x, z, -y), v });
+};
+tag("Main bay", 150, 195, 1, "room", "room");
+tag("Workshop", 365, 510, 1, "room", "room");
+tag("16 x 8 ft door", 302, 114, 100, "", "fix");
+tag("16 x 8 ft door", 425, 278, 100, "", "fix");
+tag("House door", 146, 376, 84, "", "fix");
+tag("4 ft opening", 302, 316, 84, "", "fix");
+tag("5 ft double door", 436, 598, 84, "", "fix");
+tag("Under the stairs", 116, 265, 30, "", "fix");
+tag("Gas water heater, keep clear", 541, 588, 99, "", "fix");
+tag("FastTrack, shovels and brooms", 152, 8, 64, "", "fix");
+tag("Narrow shelf", 276, 12, 63, "", "fix");
+tag("2020 Lexus RX 350", 180, 78, 70, "", "fix");
+tag("1968 Chevelle", 477, 380, 54, "", "fix");
+tag("Snap-on tool box, 5 ft", 494, 575, 50, "", "fix");
+tag("2 HDX units", 205, 366, 76, "", "fix");
+tag("3 HDX units", 14, 78, 76, "", "fix");
+tag("2 HDX units", 58, 231, 76, "", "fix");
+tag("Water shutoff and filter", 256, 372, 66, "", "fix");
+tag("Fridge", 284, 360, 70, "", "fix");
+tag("Echo blower", 393.6, 588, 50, "", "fix");
+tag("Uline bench, 6 ft", 352, 575, 52, "", "fix");
+tag("Wall shelf, 8 ft", 345, 572, 112, "", "fix");
+tag("Wall shelf, 8 ft", 477, 572, 112, "", "fix");
+tag("Wall shelf, 8 ft", 58, 229, 112, "", "fix");
+tag("Wall shelf, 8 ft", 152, 16, 112, "", "fix");
+tag("Electrical panel", 558, 438, 74, "", "fix");
+const ctl = new OrbitControls(cam, cv);
+ctl.maxPolarAngle = 1.55;
+ctl.minDistance = 60;
+ctl.maxDistance = 3e3;
+ctl.listenToKeyEvents(cv);
+const VIEWS = [
+  ["Both garages", [270, 290, 0], [0.35, -1, 1.05], 1060],
+  ["Main bay", [155, 190, 20], [0.45, -1, 1.1], 830],
+  ["Workshop", [430, 438, 20], [0.5, -1, 1.1], 760],
+  ["From above", [275, 300, 0], [0, -1e-3, 1], 1130],
+  ["See the bench", [425, 492], [368, 585, 42]],
+  ["See the workshop shelves", [425, 385], [447, 590, 58]],
+  ["See the fridge", [215, 255], [238, 370, 42]],
+  ["See the narrow shelf", [168, 22], [276, 12, 36]],
+  ["See the FastTrack", [88, 34], [150, 8, 46]],
+  ["See the main bay shelves", [262, 205], [40, 140, 55]],
+  ["See the Chevelle", [352, 578], [480, 388, 30]],
+  ["See the Lexus", [62, 225], [200, 82, 34]],
+  ["Stand: main bay door", [285, 175], [90, 120, 40]],
+  ["Stand: house door", [148, 360], [180, 60, 45]],
+  ["Stand: workshop door", [395, 292], [425, 560, 40]],
+  ["Stand: 4 ft opening", [318, 316], [520, 470, 45]]
+];
+let eye = null, showD = true;
+const draw = () => {
+  const t = ctl.target, a = cam.position;
+  const top = a.y - t.y > 0.97 * a.distanceTo(t);
+  for (const { o, w, m } of parts) {
+    const c = (w.a[0] + w.a[1]) / 2, u = w.d === "x" ? -a.z - c : a.x - c, v = w.d === "x" ? -t.z - c : t.x - c;
+    o.material = !eye && !top && u * v < 0 && Math.abs(u) > 6 ? ghost : m;
+  }
+  R.render(S, cam);
+  const W = box.clientWidth, h = box.clientHeight, used = [];
+  for (const { e, p, v } of tags) {
+    const q = p.clone().project(cam), x = (q.x + 1) / 2 * W, y = (1 - q.y) / 2 * h;
+    let ok = q.z < 1 && (v === "room" || showD) && !eye;
+    e.hidden = !ok;
+    if (!ok) continue;
+    const w = e.offsetWidth / 2 + 2, b = e.offsetHeight / 2 + 2;
+    if (x - w < 0 || x + w > W || y - b < 0 || y + b > h || used.some((r) => Math.abs(r[0] - x) < r[2] + w && Math.abs(r[1] - y) < r[3] + b)) {
+      e.hidden = true;
+      continue;
+    }
+    used.push([x, y, w, b]);
+    e.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%)`;
+  }
+};
+tags.sort((a, b) => ["room", "fix"].indexOf(a.v) - ["room", "fix"].indexOf(b.v));
+let cur;
+const go = (i) => {
+  cur = i;
+  const [n, p, q, dist] = VIEWS[i];
+  eye = dist ? null : true;
+  [...$("nav").children].forEach((b, k) => k < VIEWS.length && b.setAttribute("aria-pressed", k === i));
+  cam.fov = eye ? 65 : 35;
+  cam.updateProjectionMatrix();
+  ctl.minDistance = eye ? 0.5 : 60;
+  ctl.enableZoom = ctl.enablePan = !eye;
+  ctl.rotateSpeed = eye ? -0.4 : 1;
+  ctl.maxPolarAngle = eye ? 2.4 : 1.55;
+  if (eye) {
+    const a = new T.Vector3(p[0], 64, -p[1]), d = new T.Vector3(q[0], q[2], -q[1]).sub(a).normalize();
+    ctl.target.copy(a).add(d);
+    cam.position.copy(a);
+  } else {
+    const k = Math.max(1, 1.25 / cam.aspect);
+    ctl.target.set(p[0], p[2], -p[1]);
+    cam.position.set(q[0], q[2], -q[1]).normalize().multiplyScalar(dist * k).add(ctl.target);
+  }
+  ctl.update();
+  draw();
+};
+VIEWS.forEach((v, i) => {
+  const b = document.createElement("button");
+  b.id = "v" + i;
+  b.textContent = v[0];
+  b.onclick = () => go(i);
+  $("nav").append(b);
+});
+{
+  const b = document.createElement("button");
+  b.id = "dims";
+  b.textContent = "Labels";
+  b.setAttribute("aria-pressed", true);
+  b.onclick = () => {
+    showD = !showD;
+    b.setAttribute("aria-pressed", showD);
+    draw();
+  };
+  $("nav").prepend(b);
+  $("nav").append(b);
+}
+ctl.addEventListener("change", draw);
+let first = true;
+new ResizeObserver(() => {
+  const w = box.clientWidth, h = box.clientHeight;
+  if (!w || !h) return;
+  R.setSize(w, h, false);
+  cam.aspect = w / h;
+  cam.updateProjectionMatrix();
+  if (first) {
+    first = false;
+    go(0);
+  } else draw();
+}).observe(box);
+</script></body></html>
