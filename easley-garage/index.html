@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Garage and workshop layout</title>
+<html lang="en"><head><meta charset="utf-8"><title>Easley Garage</title>
 <meta name="claude:search" content="Interactive 3D model of two connected garages with a Lexus RX 350, a 1968 Chevelle, a workbench, a tool box, a water heater nook, a rail of shovels and brooms, wall shelves with totes, plastic shelving units and a fridge. Drag to turn it, jump between saved views, stand inside at eye level, and show or hide the labels. White walls with yellow tops on a plain ground; also a garage layout.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&display=swap">
@@ -20,7 +20,7 @@ button[aria-pressed=true]{background:#f2cf3b;color:#0b2a66;border-color:#f2cf3b}
 .draft{background:#a3158f;color:#fff;padding:3px 10px;border-radius:4px;margin-right:6px}
 </style>
 <script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script></head><body>
-<header><h1>Garage and workshop layout</h1><p><b class="draft">Draft. Not ready to build from.</b> Sizes are approximate.</p></header>
+<header><h1>Easley Garage</h1><p><b class="draft">Draft. Not ready to build from.</b> Sizes are approximate.</p></header>
 <main><canvas id="c" tabindex="0" aria-label="3D model of the garages. Drag to turn it."></canvas><div id="tags"></div></main>
 <nav id="nav" aria-label="Views"></nav>
 <script type="module">
@@ -29,15 +29,24 @@ import { OrbitControls } from "./OrbitControls.js";
 const H = 113;
 const WALLS = [
   { d: "x", a: [0, 4], r: [0, 304], o: [[48, 84, 20, 80, "win"], [220, 256, 20, 80, "win"]] },
+  // main, front
   { d: "y", a: [0, 4], r: [4, 246] },
+  // main, left
   { d: "x", a: [241, 246], r: [4, 124] },
+  // front side of the stairs
   { d: "x", a: [285, 289], r: [0, 124] },
+  // back side of the stairs
   { d: "y", a: [0, 4], r: [246, 285] },
   { d: "y", a: [120, 124], r: [289, 376] },
+  // kitchen wall
   { d: "x", a: [376, 380], r: [120, 300], o: [[128, 164, 0, 80, "door"]] },
+  // mud room and laundry
   { d: "y", a: [300, 304], r: [4, 600], o: [[18, 210, 0, 96, "over"], [292.5, 340.5, 0, 80, "open"]] },
+  // main door side, and shared wall
   { d: "x", a: [276, 280], r: [304, 556], o: [[329.2, 521.2, 0, 96, "over"]] },
+  // side garage, front
   { d: "y", a: [552, 556], r: [280, 600] },
+  // side garage, right
   { d: "x", a: [596, 600], r: [304, 552], o: [[342.7, 374.7, 49.6, 85.6, "win"], [401, 461, 0, 80, "dbl"], [489.4, 521.4, 49.6, 85.6, "win"]] }
 ];
 const $ = (i) => document.getElementById(i), cv = $("c"), box = cv.parentElement;
